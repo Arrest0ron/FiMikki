@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy FiMikki · Workshop</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11101c;color:#f6eadb;font:15px system-ui}main{max-width:1080px;margin:auto;padding:5vh 4vw}header,nav,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #39374c;padding-bottom:24px}h1{font: bold 30px monospace;margin:0}small,#status{color:#8edbc3;font:13px monospace}a,button,select{border:1px solid #514860;border-radius:7px;background:#282437;color:inherit;font:inherit;padding:10px 15px;cursor:pointer;text-decoration:none}a:hover,button:hover{border-color:#f6b575}.active,#launch{background:#ffbf84;color:#251625}section{align-items:flex-start;margin-top:30px;gap:30px}aside{flex:1;min-width:230px}article{width:min(100%,600px);overflow:auto;max-height:70vh;background:#070610}canvas{width:100%;display:block;image-rendering:pixelated;cursor:crosshair}p{color:#bab6cc;line-height:1.55}h2{font-size:19px}#launch{display:inline-block;margin:12px 0}li{margin:8px 0}li button{padding:3px 8px}ul{padding:0;list-style:none}strong{color:#ffbf84}
+</style>
+<main><header><div><small>✦ &nbsp; EXPERIMENT 01</small><h1>Easy FiMikki</h1></div><nav><span id="status">Connecting…</span><a href="/play.html?game=lab" target="_blank">Play original start ↗</a></nav></header>
+<section><article><canvas></canvas></article>
+<aside><select aria-label="Room"><option value="2">0002 · Bedroom</option><option value="5">0005</option><option value="10">0010 · Nexus</option><option value="20">0020 · Library</option></select>
+<h2>Shared workshop</h2><nav><button class="active" data-tool="chair">Chair</button><button data-tool="npc">Cat</button><button data-tool="erase">Erase</button></nav>
+<p>Click a tile to build. The mint square marks your starting position. Leave doors and paths clear.</p>
+<strong id="cell"></strong><ul></ul>
+<a id="launch" target="_blank">Test room ↗</a>
+<p>Edits sync here immediately. Open a fresh test to load them in EasyRPG. Each test starts a new session. Arrow keys move, Z interacts and X opens the menu.</p></aside></section></main>
+<script>
+const $=s=>document.querySelector(s), canvas=$('canvas'),ctx=canvas.getContext('2d'),img=new Image(),sprites={chair:new Image(),npc:new Image()};
+let state,tool='chair',socket;
+function draw(){
+ if(!state||!img.naturalWidth)return;
+ const {width,height,spawnX,spawnY,items}=state;
+ canvas.width=width*16;canvas.height=height*16;
+ ctx.drawImage(img,0,0,canvas.width,canvas.height);
+ ctx.strokeStyle='#81ffcf';ctx.strokeRect(spawnX*16+.5,spawnY*16+.5,15,15);
+ for(const {x,y,kind} of items)if(sprites[kind].naturalWidth)ctx.drawImage(sprites[kind],x*16-4,y*16-16,24,32);
+}
+img.onload=draw;for(const [id,sprite] of Object.entries(sprites)){sprite.onload=draw;sprite.src='/'+id+'.png'}
+const map=()=>Number($('select').value);
+function send(kind,x,y){if(socket.readyState===1)socket.send(JSON.stringify({kind,x,y,map:map()}))}
+function join(){state=null;ctx.clearRect(0,0,canvas.width,canvas.height);$('ul').replaceChildren();$('#launch').removeAttribute('href');send('join')}
+$('select').onchange=join;
+function connect(){
+ socket=new WebSocket('ws://'+location.host);
+ socket.onopen=join;
+ socket.onclose=()=>{$('#status').textContent='Offline · reconnecting';setTimeout(connect,1500)};
+ socket.onmessage=e=>{
+ const next=JSON.parse(e.data);if(next.map!==map())return;
+ if(state?.map!==next.map)img.src='/preview/'+next.map+'.png';
+ state=next;draw();
+ $('#status').textContent=state.peers+' in workshop';
+ $('#launch').href='/play.html?game=lab&new-game&start-party=1&start-map-id='+state.map+'&start-position='+state.spawnX+'%20'+state.spawnY;
+ $('ul').replaceChildren(...state.items.map(({x,y,kind})=>{
+ const li=document.createElement('li'),b=document.createElement('button');b.textContent='×';b.onclick=()=>send('erase',x,y);
+ li.append(b,'  '+(kind==='npc'?'Cat':'Chair')+' · '+x+', '+y);return li}));
+ };
+}
+connect();
+for(const b of document.querySelectorAll('[data-tool]'))b.onclick=()=>{$('.active').classList.remove('active');b.classList.add('active');tool=b.dataset.tool};
+const tile=e=>[Math.floor(e.offsetX*canvas.width/canvas.clientWidth/16),Math.floor(e.offsetY*canvas.height/canvas.clientHeight/16)];
+canvas.onmousemove=e=>$('#cell').textContent='Tile '+tile(e).join(', ');
+canvas.onclick=e=>{if(state)send(tool,...tile(e))};
+</script>

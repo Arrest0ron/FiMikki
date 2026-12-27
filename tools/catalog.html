@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>FiMikki · Map index</title>
+<style>
+body{background:#12131c;color:#eee;font:16px monospace;margin:4vw auto;max-width:1000px;padding:18px}
+input{padding:12px;width:90%;background:#272838;color:white;border:1px solid #9897b4}
+article{padding:14px;border-bottom:1px solid #454557}img{width:160px;vertical-align:middle;margin-right:20px}p{color:#c4bfff}
+</style>
+<h1>FiMikki · Map index</h1><input placeholder="Filter by map number or name" type=search>
+<p></p><main></main><script>
+const rows=/*DATA*/;
+const input=document.querySelector('input'), list=document.querySelector('main');
+function render(){
+ const matches=rows.filter(([id,name])=>(id+' '+name).toLowerCase().includes(input.value.toLowerCase()));
+ document.querySelector('p').textContent=matches.length+' maps · npm run maps -- import <number>';
+ list.replaceChildren();
+ for(const [id,name,image] of matches){
+  const item=document.createElement('article');
+  item.textContent=id+'   '+name;
+  if(image){const img=new Image();img.loading='lazy';img.src='../../client/public'+image;item.prepend(img)}
+  list.append(item);
+ }
+}
+input.oninput=render;render();
+</script>

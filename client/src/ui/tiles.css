@@ -1,0 +1,61 @@
+#tile-palette {
+  position: fixed;
+  inset: 48px 10px 12px auto;
+  width: 248px;
+  max-height: 640px;
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: #191824;
+  color: #fff7ec;
+  border: 1px solid #494558;
+  border-radius: 10px;
+  font: 12px/1.5 monospace;
+  box-shadow: 0 8px 26px #0006;
+}
+#tile-palette[hidden] { display: none; }
+#tile-palette header, #tile-palette .tabs, #tile-palette .tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+#tile-palette header { font: bold 16px monospace; }
+#tile-palette button {
+  font: 11px monospace;
+  padding: 7px 4px;
+  background: #302e40;
+  color: #ddd9ed;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+#tile-palette button:hover { border-color: #b6a8ee; }
+#tile-palette button[aria-pressed=true] { background: #b9f1d7; color: #19241f; }
+#tile-palette .tools button, #tile-palette .tabs button { flex: auto; }
+#tile-palette .visibility {display:grid;grid-template-columns:repeat(3,1fr) 1.65fr;gap:4px}
+#tile-palette .visibility span {grid-column:1/-1;color:#c3bdd5;font-size:11px}
+#tile-palette .visibility button {padding:5px 1px}
+#tile-palette .selection button { width: 100%; }
+#tile-palette .swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 38px);
+  gap: 4px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #655b84 transparent;
+  align-content: start;
+}
+#tile-palette .swatches button { padding: 2px; }
+#tile-palette .swatches span { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
+#tile-palette footer { color: #c3bdd5; font-size: 10px; }
+body.paint-mode { padding-right: 268px; }
+body.paint-mode #chat-log { visibility: hidden; }
+@media (max-width: 600px) {
+  body.paint-mode { padding-right: 0; padding-bottom: 240px; }
+  #tile-palette { inset: auto 8px 6px; height: min(320px,55vh); width: auto; gap: 5px; padding: 8px; }
+  #tile-palette .swatches { grid-template-columns: repeat(auto-fill, 38px); }
+  #tile-palette footer { display: none; }
+}

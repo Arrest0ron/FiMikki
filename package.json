@@ -1,0 +1,24 @@
+{
+  "name": "fimikki",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "maps": "node tools/maps.mjs",
+    "preview:demo": "node client/tools/preview.mjs",
+    "tiles": "tsx client/tools/tiles.mjs",
+    "build": "npm run build -w @fimikki/shared && npm run build -w @fimikki/server && npm run build -w @fimikki/client",
+    "test": "node tools/maps.test.mjs && npm run test:client && npm run test:server",
+    "test:client": "tsx client/tools/tiles.mjs --check && tsx client/test.mjs && tsx client/network.test.mjs && tsx client/music.test.mjs",
+    "test:server": "npm run build -w @fimikki/server && node server/world.test.mjs && node server/dreams.test.mjs && node server/movement.test.mjs && node server/npc-ai.test.mjs && node server/smoke.mjs",
+    "verify": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "omggif": "^1.0.10",
+    "sharp": "^0.35.5",
+    "spessasynth_core": "^4.4.16"
+  }
+}

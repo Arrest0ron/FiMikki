@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Easy FiMikki · Together</title><link rel="stylesheet" href="online.css"></head>
+<body><main>
+<header><h1>Easy FiMikki</h1><span id="connection">Connecting</span><span id="place">Starting…</span><button id="places" class="selected">My places</button><button id="previous" hidden></button><a href="/?story">Original start</a><a href="/?fresh">Bedroom</a></header>
+<div id="layout"><section><div id="view"><iframe title="Easy FiMikki game" id="game"></iframe><canvas id="lighting" width="320" height="240" aria-hidden="true"></canvas><canvas id="rain" width="320" height="240" aria-hidden="true"></canvas><div id="overlay"></div><canvas id="grid" width="320" height="240" hidden></canvas></div>
+<div id="requests" aria-live="polite"></div><div id="compass" hidden><span id="bearing"></span><button id="catchUp">Regroup</button><button id="rally">Meet here</button><button id="quickChat" title="Shift + Enter">Party chat</button></div>
+<div id="callout" hidden role="status"></div>
+<footer><span id="hint">Arrows to walk · Z to interact · X for menu · F1 settings</span><button id="focus">Back to game</button></footer>
+<output id="notice"></output></section>
+<aside>
+<nav><button data-tab="people" class="selected">People</button><button data-tab="build">Build</button><button data-tab="world">World</button></nav>
+<section id="people">
+<h2>My walker</h2>
+<form id="profile"><input aria-label="Nickname" id="name" maxlength="20" required><select aria-label="Skin" id="skin"></select><button>Save</button></form>
+<p id="look"></p><a id="guest" href="/?guest" target="_blank" rel="noopener">Open second player ↗</a><h2>In this room</h2><ul id="players"></ul>
+<details open><summary>Social</summary>
+<select id="who" aria-label="Online walkers"></select>
+<div class="actions"><button id="pin">Pin walker</button><button id="friend">Add friend</button><button id="invite">Invite</button><button id="leave">Leave party</button><button id="follow">Follow</button><button id="summon">Ask to visit</button></div>
+<p id="party"></p><div id="friends"></div></details>
+<h2>Chat</h2><select id="channel" aria-label="Chat audience"><option value="room">Room</option><option value="near">Nearby · 6 tiles</option><option value="party">Party</option><option value="private">Private · selected walker</option></select><div id="history" role="log"></div>
+<form id="chat"><input aria-label="Message" maxlength="180" required placeholder="Say something…"><button>Send</button></form>
+<div class="actions"><button data-emote="waves">Wave</button><button data-emote="smiles">Smile</button><button data-emote="shivers">Shiver</button><button id="sleep">Sleep</button></div>
+<details open><summary>Presence & dreams</summary><div id="options"></div><label>Storm globe · rain<select id="rainLevel"><option value="0">Off</option><option value="1">Drizzle</option><option value="2">Steady rain</option><option value="3">Downpour</option></select></label><small>Face a storm globe and press Z. Reduced motion disables rain.</small><label>Storm volume<input id="stormVolume" type="range" min="0" max="100" value="35"><output id="stormPercent"></output></label><label><input id="thunder" type="checkbox">Distant thunder</label><button id="sound">Enable radio audio</button></details>
+<details><summary>Network</summary><output id="debug"></output></details>
+</section>
+<section id="build" hidden>
+<h2>Live workshop</h2><p>Choose a tool, then click the map. Edits are shared and saved immediately.</p>
+<div class="actions"><button id="move">Move</button><button id="flip" aria-pressed="false" disabled>Mirror</button></div>
+<div id="collection" role="group" aria-label="Furniture categories"></div>
+<input type="search" id="furnitureSearch" aria-label="Search furniture" placeholder="Find furniture…">
+<p id="furnitureHint" aria-live="polite"></p>
+<div id="furnish"></div><label>Tool<select id="kind"><option value="chair">Office chair</option><option value="cat">Cat</option><option value="visitor">Visitor</option><option value="light">Lamp</option><option value="radio">Radio</option><option value="box">Pushable cube</option><option value="note">Note</option><option value="decoration">Decoration</option><option value="fold">Folded passage</option><option value="gate">Two-person gate</option><option value="remnant">Fading remnant</option><option value="nightmare">Nightmare switch</option><option value="portal">Portal</option><option value="lower">Ground tile</option><option value="upper">Upper tile</option><option value="erase">Erase object</option><option value="resetLower">Restore ground</option><option value="resetUpper">Restore upper tile</option></select></label>
+<label id="appearance" hidden>Visitor<select id="npcLook"><option>Original</option><option>Rainbow</option><option>Cat</option><option>Telephone</option><option>Tiny</option></select></label>
+<div id="script" hidden><label>Condition<select id="condition"><option value="">Always</option><option value="lamp">Lamp is on</option><option value="party">Party member here</option><option value="changed">Transformed</option></select></label>
+<label>Otherwise<input id="otherwise" maxlength="36" placeholder="Come back later."></label></div>
+<label id="speech">Dialogue<input id="line" maxlength="36" placeholder="Use default"></label>
+<label id="action" hidden>On talk<select id="effect"><option value="">Dialogue only</option><option>Cat</option><option>Telephone</option><option>Tiny</option><option>Rainbow</option><option value="Original">Restore appearance</option></select></label>
+<p id="effectNote" hidden>This changes the talking player’s in-game appearance. It grants no inventory items.</p>
+<div id="destination" hidden><label>Target map<input type="number" id="target" min="1" value="5"></label><label>Arrival X<input type="number" id="tx" min="0" value="9"></label><label>Arrival Y<input type="number" id="ty" min="0" value="12"></label><p>Face the door and press Z to travel.</p></div>
+<div id="paint" hidden><p id="chip"></p><canvas id="palette" width="192" height="192" aria-label="Tiles"></canvas><p>Upper tile priority follows the original chipset.</p></div>
+<div class="actions"><button id="undo">Undo</button><button id="redo">Redo</button></div><details><summary>Recent edits</summary><ol id="log"></ol></details><p>Face a shared object and press Z. A two-person gate needs two adjacent players. A folded passage alternates between the mirrored and selected destination.</p><p id="cursor"></p><h2 id="count"></h2><ul id="edits"></ul>
+</section>
+<section id="world" hidden>
+<h2>My places</h2><button class="selected" id="openAtlas">Explore my travel map</button><div id="recent"></div>
+<button id="expand">All maps · world graph</button>
+<form id="travel"><input id="mapId" type="number" min="1" max="9999" placeholder="Map ID" aria-label="Map ID" required><button>Travel</button></form>
+<p>Direct travel skips story triggers. Use a door to follow the original route.</p>
+<h2>My house</h2><button id="home">Build here</button><button id="relocate" hidden>Move entrance here</button><button id="hideEntrance" hidden>Remove entrance</button><p id="address">Create a house without placing a portal on this map.</p>
+<h2>Journal</h2><button id="star">Bookmark</button><p id="stats"></p><div id="journal"></div>
+<h2>Nearby rooms</h2><div id="links"></div>
+<h2>Shared worlds</h2><form id="create"><input placeholder="New room name" required maxlength="32" aria-label="New room name"><button>Create</button></form>
+<div id="custom"></div>
+</section></aside></div>
+<dialog id="atlas" aria-labelledby="atlasTitle">
+<header><h2 id="atlasTitle">My places</h2><span id="placeCount"></span><input id="findPlace" aria-label="Search places" placeholder="Search by name or number"><button id="closeAtlas">Close ×</button></header>
+<div id="atlasMain">
+<section id="atlasList"><nav><button id="latest" class="selected">Recent</button><button id="favorites">★ Saved</button></nav><div id="gallery"></div></section>
+<section id="chart"><div id="mapTools"><button id="locate">◎ You are here</button><button id="fitPlaces">Fit all</button><button id="farther" aria-label="Zoom out">−</button><button id="closer" aria-label="Zoom in">+</button></div>
+<svg id="journey" aria-label="Visited places and connections"></svg>
+<div id="legend"><span>━━ Door route</span><span>┄┄ Direct travel</span>Drag to pan · Scroll to zoom</div></section>
+<section id="inspector"><div id="placeDetails"></div><form id="alias"><input maxlength="36" id="placeName" placeholder="Give this place a name" aria-label="Personal place name"><button>Save</button></form><p>Direct travel skips story triggers. Use a door for the original route.</p></section>
+</div></dialog>
+<dialog id="graph"><header><h2>World graph</h2><input placeholder="Find map" aria-label="Find map" id="search"><button id="minus">−</button><button id="plus">+</button><button id="center">Recenter</button><button id="close">Close</button></header><p>Drag to pan · Wheel to zoom · Select a room to travel · Gold lines show shared portals</p><svg id="network" xmlns="http://www.w3.org/2000/svg"></svg></dialog>
+</main><script src="lighting.js"></script><script src="decorate.js"></script><script src="companions.js"></script><script src="together.js"></script><script src="atlas.js"></script><script src="online.js"></script></body></html>

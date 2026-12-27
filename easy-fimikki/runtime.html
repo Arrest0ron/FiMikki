@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Easy FiMikki player</title>
+<style>body{margin:0;background:#050609;color:#c3dfda;overflow:hidden}canvas{width:100%!important;height:100%!important;position:absolute;inset:0;image-rendering:pixelated;outline:none}#status{position:fixed;left:8px;top:8px;font:14px monospace;pointer-events:none}</style>
+<canvas id="canvas" width="320" height="240" tabindex="0"></canvas><div id="status"></div>
+<script>
+window.easy=parent.easy;
+// Keep the last complete game frame readable for occasional local atlas thumbnails.
+const surface=document.getElementById('canvas'),originalContext=surface.getContext.bind(surface);
+surface.getContext=(type,options)=>originalContext(type,type.includes('webgl')?{...options,preserveDrawingBuffer:true}:options);
+for(const name of ['onLoadMap','onRoomSwitch','syncPlayerData','onPlayerDisconnected','onPlayerConnectedOrUpdated','onUpdateConnectionStatus','onReceiveInputFeedback','onNametagModeUpdated','onPlayerSpriteUpdated','onPlayerTeleported','onUpdateSystemGraphic','onBadgeUpdateRequested','showClientToastMessage','onRequestFile','onSaveSlotUpdated']){
+ window[name]=()=>{};
+}
+window.shouldConnectPlayer=()=>true;
+window.addEventListener('error',e=>{
+ console.error(e.error?.stack||e.message);
+ easy.notice(e.message||'Game load failed');
+});
+</script>
+<script src="easy.js"></script>
+<script>
+const screenCanvas=document.querySelector('canvas');
+screenCanvas.onclick=()=>screenCanvas.focus();
+createEasyRpgPlayer({game:new URLSearchParams(location.search).has('guest')?'guest':'lab',language:'en'}).then(player=>{
+ window.easyrpgPlayer=player;player.initApi();
+ screenCanvas.focus();document.querySelector('#status').hidden=true;
+}).catch(e=>easy.notice(String(e)));
+</script>

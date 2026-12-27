@@ -1,0 +1,66 @@
+# Dependencies, builds and test output
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+playwright-report/
+test-results/
+*.log
+*.err
+*.log.*
+
+# Machine-local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc
+*.key
+*.pfx
+*.p12
+*.pem
+
+# Saved layouts, player tokens, SQLite sidecars and backups
+/server/data/
+*.db
+*.db-*
+*.db.*.bak
+*.sqlite
+*.sqlite-*
+*.sqlite.*.bak
+*.sqlite3
+*.sqlite3-*
+*.bak
+*.lsd
+
+# Local game packs, imported art, music, maps and generated reports
+/ゆめ2っきver*/
+*.lmu
+*.lmt
+*.ldb
+RPG_RT.ini
+/previews/
+/client/assets-src/
+/client/src/sprites_imported/
+/client/public/audio/
+/client/public/sprites/
+/client/public/imports/
+
+# External checkouts and downloaded runtime data. Keep engine.patch.
+/easy-fimikki/engine/
+/easy-fimikki/buildscripts/
+/easy-fimikki/translations/
+/easy-fimikki/language/
+/easy-fimikki/player-js/
+/easy-fimikki/*.tar.gz
+/easy-fimikki/easy.js
+/easy-fimikki/easy.wasm
+/easy-fimikki/test-tools/*-preview.png
+
+# Editor and OS artifacts
+*~
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini

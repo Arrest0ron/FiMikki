@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>Map 0020 · Shelf test</title>
+<style>
+*{box-sizing:border-box}body{background:#151525;color:#eee;font:14px monospace;margin:30px}
+canvas{image-rendering:pixelated;width:min(576px,calc(100vw - 325px));border:1px solid #494558}
+main{width:min(576px,calc(100vw - 325px))}h1{font-size:20px}p{line-height:1.55}output{color:#b9f1d7}
+</style>
+<main><h1>0020 · Library shelf test</h1>
+<p>Left player behind the shelf at (4, 14). Right player in front at (7, 17).</p>
+<output>Loading map…</output><p id="scene"></p></main>
+<script type="module">
+import {Application,Assets,Container} from 'pixi.js';
+import {DEFAULT_SKIN} from '@fimikki/shared';
+import {RoomRenderer} from './src/game/Room.ts';
+import {PlayerRenderer} from './src/game/Player.ts';
+import {TilePalette} from './src/ui/TilePalette.ts';
+const status=document.querySelector('output');
+const app=new Application({width:192,height:144,autoStart:false,preserveDrawingBuffer:true});
+document.querySelector('#scene').append(app.view);
+const room=(await (await fetch('/imports/catalog.json')).json())[20];
+const worldContainer=new Container();
+worldContainer.sortableChildren=true;
+app.stage.addChild(worldContainer);
+worldContainer.y=-176;
+const game={currentRoom:room,app,worldContainer,players:new Map(),ui:{flash:message=>{throw Error(message)}}};
+const renderer=new RoomRenderer(game),players=new PlayerRenderer(game);
+await Promise.all([players.loadTextures(),...Object.values([room.layers.ground,room.layers.front,room.layers.eventAtlas]).filter(Boolean).map(url=>Assets.load(url))]);
+renderer.render();
+await new Promise(r=>requestAnimationFrame(r));
+function capture(alpha){
+  renderer.setVisibility(alpha,true);
+  app.render();
+  return app.renderer.extract.pixels();
+}
+const plain=capture(1);
+for(const [id,x,y] of [['behind',4,14],['front',7,17]]) {
+  game.players.set(id,{id,position:{x:x*16,y:y*16},skin:DEFAULT_SKIN,direction:'down',moving:false});
+}
+players.renderAll();
+const hidden=capture(0),shown=capture(1);
+function difference(a,b,x,y,w,h){
+  let count=0;
+  for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+    const p=(j*192+i)*4;
+    if(a[p]!==b[p]||a[p+1]!==b[p+1]||a[p+2]!==b[p+2])count++;
+  }
+  return count;
+}
+const head=difference(plain,shown,60,24,24,17);
+const covered=difference(plain,shown,64,48,16,16);
+const foreground=difference(hidden,shown,64,48,16,16);
+const overlap=difference(plain,shown,108,72,24,24);
+const unchanged=difference(hidden,shown,108,72,24,24);
+const ok=head>0 && covered===0 && foreground>0 && overlap>0 && unchanged===0;
+status.textContent=(ok?'PASS':'FAIL')+' · Head visible '+head+' px · Shelf bleed '+covered+' px · Front overlap '+overlap+' px';
+const palette=new TilePalette(()=>{palette.panel.hidden=true;renderer.setVisibility(1,true);app.render()},(a,e)=>{renderer.setVisibility(a,e);app.render()});
+palette.panel.hidden=false;
+</script>

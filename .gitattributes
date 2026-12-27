@@ -1,0 +1,3 @@
+# The Linux builder and Git patch reader need stable line endings.
+*.sh text eol=lf
+/easy-fimikki/engine.patch text eol=lf

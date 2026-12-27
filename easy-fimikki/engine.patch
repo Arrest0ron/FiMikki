@@ -1,0 +1,505 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index aa0d613..0a79f49 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -942,7 +942,7 @@ if(PLAYER_BUILD_LIBLCF)
+ 	target_link_libraries(${PROJECT_NAME} lcf)
+ else()
+ 	# Use system package
+-	player_find_package(NAME liblcf VERSION 0.8.1
++	player_find_package(NAME liblcf VERSION 0.8.2
+ 		TARGET liblcf::liblcf
+ 		REQUIRED)
+ endif()
+@@ -1304,7 +1304,8 @@ if(PLAYER_BUILD_EXECUTABLE AND ${PLAYER_TARGET_PLATFORM} MATCHES "^SDL.*$" AND N
+ 		target_link_libraries(${EXE_NAME} "idbfs.js")
+ 		target_link_libraries(${EXE_NAME} "websocket.js")
+ 		player_find_githash(HASH_VAR GIT_HASH)
+-		set_target_properties(${EXE_NAME} PROPERTIES OUTPUT_NAME "${PLAYER_JS_OUTPUT_NAME}.${GIT_HASH}")
++		set_target_properties(${EXE_NAME} PROPERTIES OUTPUT_NAME "${PLAYER_JS_OUTPUT_NAME}")
++		set_property(TARGET ${EXE_NAME} APPEND PROPERTY LINK_DEPENDS "${PLAYER_JS_PREJS};${PLAYER_JS_POSTJS}")
+ 	endif()
+ 
+ 	# installation
+diff --git a/resources/emscripten/emscripten-pre.js b/resources/emscripten/emscripten-pre.js
+index 83f9f12..6b1cec5 100644
+--- a/resources/emscripten/emscripten-pre.js
++++ b/resources/emscripten/emscripten-pre.js
+@@ -80,6 +80,8 @@ function parseArgs () {
+       continue;
+     }
+ 
++    if (!["new-game","easy-bedroom"].includes(tmp[0])) continue;
++    result.push("--"+tmp[0]);
+     if (tmp.length > 1) {
+       const arg = decodeURI(tmp[1]);
+       // Split except if it's a string
+diff --git a/src/game_interpreter.cpp b/src/game_interpreter.cpp
+index 05dff72..e2f44d9 100644
+--- a/src/game_interpreter.cpp
++++ b/src/game_interpreter.cpp
+@@ -1798,6 +1798,10 @@ bool Game_Interpreter::CommandChangeSkills(lcf::rpg::EventCommand const& com) {
+ 	int skill_id = ValueOrVariable(com.parameters[3], com.parameters[4]);
+ 
+ 	for (const auto& actor : GetActors(com.parameters[0], com.parameters[1])) {
++		// 2kki registers visits as skills on actor 2. Workshop maps have no
++		// corresponding database entry and must not affect discovery progress.
++		if (actor->GetId() == 2 && skill_id >= 8000 && skill_id == Game_Map::GetMapId()
++				&& Game_Map::GetMapName(skill_id).substr(0, 9) == "Workshop ") continue;
+ 		if (remove)
+ 			actor->UnlearnSkill(skill_id);
+ 		else
+diff --git a/src/game_map.cpp b/src/game_map.cpp
+index 039c6c3..ea6b735 100644
+--- a/src/game_map.cpp
++++ b/src/game_map.cpp
+@@ -59,8 +59,13 @@
+ #include "multiplayer/game_multiplayer.h"
+ #include "feature.h"
+ #include "web_api.h"
++#include <emscripten/val.h>
++#include <set>
++#include <map>
+ 
+ namespace {
++	std::set<int> workshop_ids;
++	std::map<int,int> workshop_tiles;
+ 	// Intended bad value, Game_Map::Init sets them correctly
+ 	int screen_width = -1;
+ 	int screen_height = -1;
+@@ -134,6 +139,8 @@ void Game_Map::InitCommonEvents() {
+ }
+ 
+ void Game_Map::Dispose() {
++	workshop_ids.clear();
++	workshop_tiles.clear();
+ 	events.clear();
+ 	map.reset();
+ 	map_info = {};
+@@ -564,6 +571,7 @@ bool Game_Map::DestroyMapEvent(const int event_id, bool from_clone) {
+ 	return true;
+ }
+ 
++#include "workshop.inc"
+ void Game_Map::TranslateMapMessages(int mapId, lcf::rpg::Map& map) {
+ 	std::stringstream ss;
+ 	ss << "map" << std::setfill('0') << std::setw(4) << mapId << ".po";
+@@ -619,6 +627,7 @@ void Game_Map::PrepareSave(lcf::rpg::Save& save) {
+ 	save.map_info.events.clear();
+ 	save.map_info.events.reserve(events.size());
+ 	for (Game_Event& ev : events) {
++		if (workshop_ids.count(ev.GetId())) continue;
+ 		save.map_info.events.push_back(ev.GetSaveData());
+ 	}
+ 
+diff --git a/src/game_map.h b/src/game_map.h
+index db0b428..d8a9756 100644
+--- a/src/game_map.h
++++ b/src/game_map.h
+@@ -117,6 +117,7 @@ namespace Game_Map {
+ 	 * @return Whether the event was deleted. This will fail when the event does not exist.
+ 	 */
+ 	bool DestroyMapEvent(const int event_id, bool from_clone = false);
++	void WorkshopTick();
+ 
+ 	void TranslateMapMessages(int mapId, lcf::rpg::Map& map);
+ 	void CreateMapEvents();
+diff --git a/src/game_player.cpp b/src/game_player.cpp
+index 67c0cc1..7a2019d 100644
+--- a/src/game_player.cpp
++++ b/src/game_player.cpp
+@@ -17,6 +17,9 @@
+ 
+ // Headers
+ #include "game_player.h"
++#ifdef __EMSCRIPTEN__
++#include <emscripten/val.h>
++#endif
+ #include "async_handler.h"
+ #include "game_actor.h"
+ #include "game_map.h"
+@@ -340,6 +343,12 @@ void Game_Player::UpdateNextMovementAction() {
+ 			move_dir = Up;
+ 			break;
+ 	}
++#ifdef __EMSCRIPTEN__
++	auto bridge = emscripten::val::global("easy");
++	if (!bridge["walk"].isUndefined()) {
++		move_dir = bridge.call<int>("walk",GetX(),GetY(),move_dir);
++	}
++#endif
+ 	if (move_dir >= 0) {
+ 		SetThrough((Player::debug_flag && Input::IsPressed(Input::DEBUG_THROUGH)) || data()->move_route_through);
+ 		Move(move_dir);
+@@ -353,6 +362,9 @@ void Game_Player::UpdateNextMovementAction() {
+ 
+ 	if (IsStopping()) {
+ 		if (Input::IsTriggered(Input::DECISION)) {
++#ifdef __EMSCRIPTEN__
++			if (!bridge["use"].isUndefined() && bridge.call<bool>("use",GetX(),GetY(),GetDirection())) return;
++#endif
+ 			if (!GetOnOffVehicle()) {
+ 				CheckActionEvent();
+ 			}
+diff --git a/src/multiplayer/connection.h b/src/multiplayer/connection.h
+index 2fee28f..ca4dfe0 100644
+--- a/src/multiplayer/connection.h
++++ b/src/multiplayer/connection.h
+@@ -27,7 +27,7 @@ public:
+ 	void SendPacket(const C2SPacket& p);
+ 	template<typename T, typename... Args>
+ 	void SendPacketAsync(Args... args) {
+-		m_queue.emplace(new T(args...));
++		if (IsConnected()) m_queue.emplace(new T(args...));
+ 	}
+ 
+ 	virtual void Open(std::string_view uri) = 0;
+diff --git a/src/multiplayer/game_multiplayer.cpp b/src/multiplayer/game_multiplayer.cpp
+index 71b537e..116c40d 100644
+--- a/src/multiplayer/game_multiplayer.cpp
++++ b/src/multiplayer/game_multiplayer.cpp
+@@ -42,6 +42,7 @@
+ #include "web_api.h"
+ #include "yno_connection.h"
+ #include "messages.h"
++#include <emscripten/val.h>
+ 
+ static Game_Multiplayer _instance;
+ 
+@@ -475,6 +476,9 @@ void Game_Multiplayer::InitConnection() {
+ using namespace Messages::C2S;
+ 
+ void Game_Multiplayer::Connect(int map_id, bool room_switch) {
++	Initialize();
++	dc_players.clear();
++	emscripten::val::global("easy").call<void>("enter", map_id);
+ 	Output::Debug("MP: connecting to id={}", map_id);
+ 	room_id = map_id;
+ 	if (!session_active) {
+@@ -532,6 +536,7 @@ void Game_Multiplayer::Initialize() {
+ }
+ 
+ void Game_Multiplayer::Quit() {
++	emscripten::val::global("easy").call<void>("enter", 0);
+ 	Web_API::UpdateConnectionStatus(0); // disconnected
+ 	connection.Close();
+ 	Initialize();
+@@ -763,6 +768,8 @@ bool Game_Multiplayer::IsBattleAnimSynced(int anim_id) {
+ }
+ 
+ void Game_Multiplayer::PlayerBattleAnimShown(int anim_id) {
++	auto bridge=emscripten::val::global("easy");
++	if (!bridge["action"].isUndefined()) bridge.call<void>("action", anim_id);
+ 	if (IsBattleAnimSynced(anim_id)) {
+ 		connection.SendPacketAsync<ShowPlayerBattleAnimPacket>(anim_id);
+ 	}
+@@ -818,8 +825,66 @@ void Game_Multiplayer::ApplyScreenTone() {
+ }
+ 
+ void Game_Multiplayer::Update() {
+-	if (session_active) {
+-		SyncPlayerFlash();
++	// Use YNO's native drawable and movement queue with our room-scoped transport.
++	auto bridge = emscripten::val::global("easy");
++	auto& local = *Main_Data::game_player;
++	if (flash_this_frame) {
++		auto& f = pending_flash;
++		bridge.call<void>("flash",f[0],f[1],f[2],f[3],f[4]);
++		flash_this_frame = false;
++	}
++	auto updates = bridge.call<emscripten::val>("frame", Game_Map::GetMapId(),
++		local.GetX(), local.GetY(), local.GetFacing(), local.GetMoveSpeed(),
++		local.GetSpriteName(), local.GetSpriteIndex(), local.IsSpriteHidden(),
++		local.GetTransparency(), local.IsJumping(), local.GetAnimFrame(),
++		Game_Map::GetDisplayX()/16, Game_Map::GetDisplayY()/16, static_cast<int>(local.GetAnimationType()),
++		local.GetScreenX(),local.GetScreenY());
++	for (unsigned i=0, n=updates["length"].as<unsigned>(); i<n; ++i) {
++		auto u = updates[i];
++		int id = u["id"].as<int>();
++		if (u["gone"].as<bool>() || u["sprite"].isUndefined()) {
++			players.erase(id);
++			continue;
++		}
++		bool fresh = players.find(id)==players.end();
++		if (fresh) SpawnOtherPlayer(id);
++		auto& peer = players.at(id);
++		auto& ch = *peer.ch;
++		int x = u["x"].as<int>(), y = u["y"].as<int>();
++		if (fresh) {
++			ch.SetX(x);
++			ch.SetY(y);
++			ch.SetMultiplayerVisible(true);
++			ch.SetBaseOpacity(32);
++		} else if (u["move"].as<bool>()) {
++			if (u["jump"].as<bool>() && ch.IsStopping()) ch.Jump(x,y);
++			else peer.mvq.emplace_back(x,y);
++		}
++		// A burst of delayed steps should catch up without speeding up normal walking.
++		if (peer.mvq.size()>3) peer.mvq.erase(peer.mvq.begin(),std::prev(peer.mvq.end()));
++		ch.SetMoveSpeed(std::min(6,u["speed"].as<int>() + int(peer.mvq.size()>1)));
++		if (!u["animation"].isUndefined()) ch.SetAnimationType(static_cast<decltype(local.GetAnimationType())>(u["animation"].as<int>()));
++		ch.SetSpriteGraphic(u["sprite"].as<std::string>(),u["index"].as<int>());
++		ch.SetSpriteHidden(u["hidden"].as<bool>());
++		ch.SetTransparency(u["alpha"].as<int>());
++		ch.SetFacing(u["face"].as<int>());
++		ch.SetAnimFrame(u["pose"].as<int>());
++		if (!u["action"].isUndefined()) {
++			auto anim=lcf::ReaderUtil::GetElement(lcf::Data::animations,u["action"].as<int>());
++			auto scene=Scene::Find(Scene::SceneType::Map);
++			if (scene && anim) {
++				auto list=&DrawableMgr::GetLocalList();
++				DrawableMgr::SetLocalList(&scene->GetDrawableList());
++				peer.battle_animation.reset(new BattleAnimationMap(*anim,ch,false,true,true));
++				DrawableMgr::SetLocalList(list);
++			}
++		}
++		if (!u["flash"].isUndefined()) {
++			auto f=u["flash"];
++			ch.Flash(f[0].as<int>(),f[1].as<int>(),f[2].as<int>(),f[3].as<int>(),f[4].as<int>());
++		}
++	}
++	if (!players.empty()) {
+ 
+ 		++frame_index;
+ 
+@@ -838,7 +903,11 @@ void Game_Multiplayer::Update() {
+ 			}
+ 			if (!q.empty() && ch->IsStopping()) {
+ 				auto [x, y] = q.front();
+-				MovePlayerToPos(*ch, x, y);
++				if (MovePlayerToPos(*ch, x, y) && !bridge["lagFrames"].isUndefined()) {
++					// Limit one-way latency correction to a quarter of a tile.
++					int advance=bridge["lagFrames"].as<int>() * (1 << (1+ch->GetMoveSpeed()));
++					ch->SetRemainingStep(ch->GetRemainingStep()-std::min(ch->GetRemainingStep()/4,advance));
++				}
+ 				if (!switched_room) {
+ 					ch->SetMultiplayerVisible(true);
+ 					ch->SetBaseOpacity(32);
+@@ -866,8 +935,11 @@ void Game_Multiplayer::Update() {
+ 			ch->SetProcessed(false);
+ 			ch->Update();
+ 			p.second.sprite->Update();
++			if (p.first > 0 && !bridge["anchor"].isUndefined()) {
++				bridge.call<void>("anchor",p.first,ch->GetScreenX(),ch->GetScreenY());
++			}
+ 
+-			if (check_chat_name_overlap) {
++			if (check_chat_name_overlap && p.second.chat_name) {
+ 				bool overlap = false;
+ 				int x = ch->GetX();
+ 				int y = ch->GetY();
+diff --git a/src/player.cpp b/src/player.cpp
+index 6c63ec8..3f37e2a 100644
+--- a/src/player.cpp
++++ b/src/player.cpp
+@@ -581,6 +581,13 @@ Game_Config Player::ParseCommandLine() {
+ 			}
+ 			continue;
+ 		}
++		if (cp.ParseNext(arg, 0, "--easy-bedroom")) {
++			start_map_id = 2;
++			party_x_position = 10;
++			party_y_position = 7;
++			party_members = {1};
++			continue;
++		}
+ 		/*if (cp.ParseNext(arg, 1, "--load-game-id")) {
+ 			if (arg.ParseValue(0, li_value)) {
+ 				load_game_id = li_value;
+diff --git a/src/scene.cpp b/src/scene.cpp
+index b06c580..86f353d 100644
+--- a/src/scene.cpp
++++ b/src/scene.cpp
+@@ -34,6 +34,9 @@
+ #include "scene_settings.h"
+ #include "scene_title.h"
+ #include "game_map.h"
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
+ 
+ #ifndef NDEBUG
+ #define DEBUG_VALIDATE(x) Scene::DebugValidate(x)
+@@ -201,6 +204,9 @@ void Scene::MainFunction() {
+ 		Graphics::Update();
+ 
+ 		auto next_scene = instance ? instance->type : Null;
++#ifdef __EMSCRIPTEN__
++		EM_ASM({ if (window.easy && window.easy.mapVisible) window.easy.mapVisible(!!$0); }, next_scene == Scene::Map);
++#endif
+ 
+ 		// Scene could have manually triggered transition earlier
+ 		if (!Transition::instance().IsActive()) {
+diff --git a/src/scene_map.cpp b/src/scene_map.cpp
+index b347c44..fb40d4d 100644
+--- a/src/scene_map.cpp
++++ b/src/scene_map.cpp
+@@ -239,6 +239,7 @@ void Scene_Map::PreUpdateForegroundEvents(MapUpdateAsyncContext& actx) {
+ }
+ 
+ void Scene_Map::vUpdate() {
++	Game_Map::WorkshopTick();
+ 	if (activate_inn) {
+ 		UpdateInn();
+ 		return;
+diff --git a/src/sprite_character.cpp b/src/sprite_character.cpp
+index 8685a31..09fc5ea 100644
+--- a/src/sprite_character.cpp
++++ b/src/sprite_character.cpp
+@@ -22,6 +22,7 @@
+ #include "bitmap.h"
+ #include "output.h"
+ #include "player.h"
++#include <emscripten/val.h>
+ 
+ Sprite_Character::Sprite_Character(Game_Character* character, int x_offset, int y_offset) :
+ 	character(character),
+@@ -49,6 +50,13 @@ void Sprite_Character::Draw(Bitmap &dst) {
+ 
+ 	SetX(character->GetScreenX() + x_offset);
+ 	SetY(character->GetScreenY() + y_offset);
++	if (character->GetType()==Game_Character::Player) {
++		auto bridge=emscripten::val::global("easy");
++		if (!bridge["seatX"].isUndefined()) {
++			SetX(character->GetScreenX()+x_offset+bridge["seatX"].as<int>());
++			SetY(character->GetScreenY()+y_offset+bridge["seatY"].as<int>());
++		}
++	}
+ 
+ 	int bush_split = 4 - character->GetBushDepth();
+ 	SetBushDepth(bush_split > 3 ? 0 : GetHeight() / bush_split);
+@@ -57,14 +65,23 @@ void Sprite_Character::Draw(Bitmap &dst) {
+ }
+ 
+ void Sprite_Character::Update() {
++	auto& base = character->GetSpriteName();
++	std::string alternate;
++	int index = character->GetSpriteIndex();
++	if (character->GetType()==Game_Character::Player && base=="syujinkou1" && index==0) {
++		auto bridge=emscripten::val::global("easy");
++		alternate=bridge["outfit"].as<std::string>();
++		index=bridge["outfitIndex"].as<int>();
++	}
++	const auto& sheet=alternate.empty()?base:alternate;
+ 	if (tile_id != character->GetTileId() ||
+-		character_name != character->GetSpriteName() ||
+-		character_index != character->GetSpriteIndex() ||
++		character_name != sheet ||
++		character_index != index ||
+ 		refresh_bitmap
+ 	) {
+ 		tile_id = character->GetTileId();
+-		character_name = character->GetSpriteName();
+-		character_index = character->GetSpriteIndex();
++		character_name = sheet;
++		character_index = index;
+ 		refresh_bitmap = false;
+ 
+ 		if (UsesCharset()) {
+diff --git a/src/workshop.inc b/src/workshop.inc
+new file mode 100644
+index 0000000..fec8af1
+--- /dev/null
++++ b/src/workshop.inc
+@@ -0,0 +1,101 @@
++// Sample only the viewport plus the widest light's reach. Use the native
++// geometry path, excluding vehicles and live events handled separately.
++static void SendLightGeometry(emscripten::val& bridge, bool dirty) {
++ using namespace Game_Map;
++ static unsigned tick=0;
++ if (!dirty && ++tick%5) return;
++ if (!bridge["shadows"].isTrue()) return;
++ const int left=GetDisplayX()/256-7,top=GetDisplayY()/256-7;
++ std::string masks;
++ masks.reserve(34*29);
++ for(int y=top;y<top+29;y++)for(int x=left;x<left+34;x++){
++   int tx=RoundX(x),ty=RoundY(y),bits=0;
++   if(IsValid(tx,ty)){
++     for(int bit:{Passable::Right,Passable::Down,Passable::Left,Passable::Up})
++       if(IsPassableTile(nullptr,bit,tx,ty,false,true))bits|=bit;
++   }
++   masks.push_back('A'+bits);
++ }
++ bridge.call<void>("geometry",GetMapId(),left,top,masks,LoopHorizontal(),LoopVertical());
++}
++
++// Called between complete map frames. Never mutate the event vectors inside an interpreter callback.
++void Game_Map::WorkshopTick() {
++ if (!map || !Main_Data::game_player || Main_Data::game_player->IsPendingTeleport()) return;
++ if (workshop_ids.count(GetInterpreter().GetOriginalEventId()) && GetInterpreter().IsRunning()) return;
++ auto bridge=emscripten::val::global("easy");
++ auto change=bridge.call<emscripten::val>("take",GetMapId(),map->width,map->height);
++ if (change.isNull()) {SendLightGeometry(bridge,false);return;}
++ if (change["travel"].as<bool>()) {
++   Main_Data::game_player->ReserveTeleport(change["map"].as<int>(),change["x"].as<int>(),change["y"].as<int>(),-1,TeleportTarget::eForegroundTeleport);
++   return;
++ }
++ // Restore only the cells painted by the workshop.
++ const int size=map->width*map->height;
++ for (auto [key,value]:workshop_tiles) {
++   int pos=key%size;
++   ReplaceTileAt(pos%map->width,pos/map->width,value,key/size);
++ }
++ workshop_tiles.clear();
++ for (int id:workshop_ids) DestroyMapEvent(id,true);
++ workshop_ids.clear();
++ auto rows=change["items"];
++ for (unsigned i=0,n=rows["length"].as<unsigned>();i<n;i++) {
++   auto row=rows[i];
++   int x=row["x"].as<int>(), y=row["y"].as<int>();
++   if(x<0||y<0||x>=map->width||y>=map->height)continue;
++   std::string kind=row["kind"].as<std::string>();
++   if(kind=="lower"||kind=="upper"){
++     int layer=kind=="upper", pos=y*map->width+x;
++     workshop_tiles.emplace(layer*size+pos,layer?map->upper_layer[pos]:map->lower_layer[pos]);
++     ReplaceTileAt(x,y,row["tile"].as<int>(),layer);
++     continue;
++   }
++   lcf::rpg::Event ev;
++   // 10001 through 10005 are reserved for the player, vehicles and current event.
++   ev.ID=20000+row["id"].as<int>();
++   if(FindEventById(map->events,ev.ID)) continue;
++   ev.x=x;ev.y=y;ev.name=lcf::DBString("Easy FiMikki");
++   ev.pages.resize(1);
++   auto& page=ev.pages.front();
++   page.ID=1;
++   page.character_name=lcf::DBString(row["sprite"].as<std::string>());
++   page.character_index=row["index"].as<int>();
++   page.character_direction=row["direction"].as<int>();
++   page.character_pattern=1;
++   page.animation_type=4;
++   page.layer=1;
++   page.trigger=0;
++   auto effect=row["effect"];
++   bool transform=!effect.isUndefined();
++   page.event_commands.resize(transform?4:2);
++   if(transform){
++     // Execute native RPG Maker commands locally. Only the resulting visible
++     // state goes on the wire, never the actor's skill or inventory state.
++     auto& flash=page.event_commands[0];
++     flash.code=11320;
++     flash.parameters={10001,15,28,31,24,8,0};
++     auto& change=page.event_commands[1];
++     change.code=10630;
++     change.string=lcf::DBString(effect["sheet"].as<std::string>());
++     change.parameters={1,effect["index"].as<int>(),0};
++   }
++   auto& cmd=page.event_commands[transform?2:0];
++   if(kind=="portal"){
++     cmd.code=10810;
++     cmd.parameters={row["target"].as<int>(),row["tx"].as<int>(),row["ty"].as<int>()};
++   } else {
++     cmd.code=10110;
++     cmd.string=lcf::DBString(row["text"].as<std::string>());
++   }
++   workshop_ids.insert(ev.ID);
++   map->events.emplace_back(std::move(ev));
++   events.emplace_back(GetMapId(),&map->events.back());
++   AddEventToCache(map->events.back());
++ }
++ UpdateUnderlyingEventReferences();
++ SendLightGeometry(bridge,true);
++ SetNeedRefresh(true);
++ auto scene=static_cast<Scene_Map*>(Scene::Find(Scene::Map).get());
++ if(scene&&scene->spriteset)scene->spriteset->Refresh();
++}
